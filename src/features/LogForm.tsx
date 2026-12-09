@@ -3,14 +3,14 @@ import { Plus, Trash2 } from 'lucide-react'
 import type { Chapter, LogEntry } from '../types'
 import { Modal } from '../components/Modal'
 import { Button, Field, IconButton, Input, Textarea } from '../components/ui'
-import { useData } from '../store/DataContext'
+import { useSaveLogEntry } from '../hooks/data/useLogs'
 import { todayKey } from '../lib/date'
 import { uid } from '../lib/id'
 
 const FORM_ID = 'log-form'
 
 export function LogForm({ initial, onClose }: { initial?: LogEntry; onClose: () => void }) {
-  const { saveLog } = useData()
+  const { mutate: saveLog } = useSaveLogEntry()
   const [date, setDate] = useState(initial?.date ?? todayKey())
   const [minutes, setMinutes] = useState(String(initial?.minutes ?? 30))
   const [note, setNote] = useState(initial?.note ?? '')

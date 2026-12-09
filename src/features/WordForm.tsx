@@ -4,7 +4,7 @@ import { WORD_STATUS_LABEL, type Word, type WordStatus } from '../types'
 import { Modal } from '../components/Modal'
 import { Button, Chips, Field, IconButton, Input, Textarea } from '../components/ui'
 import { TagInput } from '../components/TagInput'
-import { useData } from '../store/DataContext'
+import { useSaveWord, useWords } from '../hooks/data/useWords'
 import { todayKey } from '../lib/date'
 import { uid } from '../lib/id'
 import { DEFAULT_TAGS } from './wordUtils'
@@ -35,8 +35,11 @@ interface WordFormProps {
   onSaved?: (w: Word) => void
 }
 
+const NO_WORDS: Word[] = []
+
 export function WordForm({ initial, draft, onClose, onSaved }: WordFormProps) {
-  const { data, saveWord } = useData()
+  const { data: words = NO_WORDS } = useWords()
+  const { mutate: saveWord } = useSaveWord()
   const start = initial ?? draft
   const [english, setEnglish] = useState(start?.english ?? '')
   const [georgian, setGeorgian] = useState(initial?.georgian ?? '')
@@ -49,14 +52,14 @@ export function WordForm({ initial, draft, onClose, onSaved }: WordFormProps) {
 
   const tagSuggestions = useMemo(() => {
     const all = new Set<string>(DEFAULT_TAGS)
-    data.words.forEach((w) => w.tags.forEach((t) => all.add(t)))
+    words.forEach((w) => w.tags.forEach((t) => all.add(t)))
     return [...all]
-  }, [data.words])
+  }, [words])
 
   const duplicate = useMemo(() => {
     const key = english.trim().toLowerCase()
-    return key ? data.words.find((w) => w.id !== initial?.id && w.english.toLowerCase() === key) : undefined
-  }, [english, data.words, initial?.id])
+    return key ? words.find((w) => w.id !== initial?.id && w.english.toLowerCase() === key) : undefined
+  }, [english, words, initial?.id])
 
   const canSave = english.trim() !== '' && georgian.trim() !== ''
 

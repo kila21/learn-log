@@ -1,14 +1,16 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, BookOpen, Brain, CheckCircle2, Code2, GraduationCap, Flame, Languages, Sparkles, Trophy, X, type LucideIcon } from 'lucide-react'
-import { useData } from '../store/DataContext'
+import { ArrowRight, BookOpen, Brain, CheckCircle2, Code2, GraduationCap, Flame, Languages, Trophy, type LucideIcon } from 'lucide-react'
+import { useAppData } from '../hooks/data/useAppData'
+import { DashboardSkeleton, ErrorState } from '../components/Skeleton'
 import { useQuickAdd } from '../features/QuickAdd'
 import { activityByDay, computeStreaks, computeTotals } from '../lib/stats'
 import { formatDay, todayKey } from '../lib/date'
 import { dueWordCount, nextReviewDate } from '../lib/srs'
 import { Heatmap } from '../components/Heatmap'
 import { TodayWordsCard } from '../features/daily/TodayWordsCard'
-import { Button, Card, cx } from '../components/ui'
+import { Card, cx } from '../components/ui'
+import { ImportBanner } from '../features/migration/ImportBanner'
 
 function greeting(): string {
   const h = new Date().getHours()
@@ -34,12 +36,13 @@ function Stat({ icon: Icon, label, value, sub, tone }: { icon: LucideIcon; label
 }
 
 export function Dashboard() {
-  const { data, hasSamples, clearSamples } = useData()
+  const data = useAppData()
   const quickAdd = useQuickAdd()
+  const { logs, challenges, words } = data
 
-  const activity = useMemo(() => activityByDay(data), [data])
+  const activity = useMemo(() => activityByDay({ logs, challenges, words }), [logs, challenges, words])
   const streaks = useMemo(() => computeStreaks(new Set(activity.keys())), [activity])
-  const totals = useMemo(() => computeTotals(data), [data])
+  const totals = useMemo(() => computeTotals({ logs, challenges, words }), [logs, challenges, words])
 
   const today = todayKey()
   const todayChapters = data.logs.filter((l) => l.date === today).flatMap((l) => l.chapters)
@@ -62,19 +65,12 @@ export function Dashboard() {
   ]
   const doneCount = steps.filter((s) => s.done).length
 
+  if (data.error) return <ErrorState error={data.error} onRetry={data.refetch} />
+  if (data.isLoading) return <DashboardSkeleton />
+
   return (
     <div className="space-y-6">
-      {hasSamples && (
-        <div className="flex animate-fade-up items-center gap-3 rounded-2xl border border-sky-400/25 bg-sky-400/8 px-4 py-3 text-sm">
-          <Sparkles className="size-4 shrink-0 text-sky-500" />
-          <p className="flex-1 text-muted">
-            <span className="font-medium text-ink">You are seeing example data.</span> Look around, then clear it to start fresh.
-          </p>
-          <Button size="sm" onClick={clearSamples} icon={<X className="size-3.5" />}>
-            Clear examples
-          </Button>
-        </div>
-      )}
+      <ImportBanner />
 
       <header>
         <p className="text-sm text-muted">

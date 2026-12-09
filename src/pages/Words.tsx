@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Brain, Languages, Plus, Quote, SearchX } from 'lucide-react'
 import { WORD_STATUS_LABEL, type Word, type WordStatus } from '../types'
-import { useData } from '../store/DataContext'
+import { useDeleteWord, useWords } from '../hooks/data/useWords'
+import { ErrorState, GridSkeleton } from '../components/Skeleton'
 import { WordForm } from '../features/WordForm'
 import { WordDetail } from '../features/WordDetail'
 import { STATUS_TONE } from '../features/wordUtils'
@@ -22,8 +23,12 @@ const SORTERS: Record<Sort, (a: Word, b: Word) => number> = {
   za: (a, b) => b.english.localeCompare(a.english, 'en', { sensitivity: 'base' }),
 }
 
+const NO_WORDS: Word[] = []
+
 export function Words() {
-  const { data, deleteWord } = useData()
+  const wordsQ = useWords()
+  const { mutate: deleteWord } = useDeleteWord()
+  const data = { words: wordsQ.data ?? NO_WORDS }
   const navigate = useNavigate()
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<StatusFilter>('all')
@@ -80,7 +85,11 @@ export function Words() {
         }
       />
 
-      {data.words.length === 0 ? (
+      {wordsQ.isError && !wordsQ.data ? (
+        <ErrorState error={wordsQ.error} onRetry={() => void wordsQ.refetch()} />
+      ) : wordsQ.isPending ? (
+        <GridSkeleton className="mt-4" />
+      ) : data.words.length === 0 ? (
         <EmptyState
           icon={Languages}
           title="No words yet — add your first word"
@@ -166,7 +175,6 @@ export function Words() {
                         <span key={t}>#{t}</span>
                       ))}
                       <span className="ml-auto">
-                        {w.sample ? 'example · ' : ''}
                         {formatShort(w.addedAt)}
                       </span>
                     </div>

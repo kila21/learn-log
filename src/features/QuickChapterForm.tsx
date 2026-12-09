@@ -1,13 +1,13 @@
 import { useState, type FormEvent } from 'react'
 import { Modal } from '../components/Modal'
 import { Button, Field, Input } from '../components/ui'
-import { useData } from '../store/DataContext'
+import { useAddChapterToday } from '../hooks/data/useLogs'
 
 const FORM_ID = 'quick-chapter-form'
 
 /** Fast way to add one chapter to today's log. */
 export function QuickChapterForm({ onClose }: { onClose: () => void }) {
-  const { addChapterToday } = useData()
+  const { addChapter: addChapterToday } = useAddChapterToday()
   const [title, setTitle] = useState('')
   const [url, setUrl] = useState('')
   const [minutes, setMinutes] = useState('30')

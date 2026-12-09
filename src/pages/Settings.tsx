@@ -1,18 +1,21 @@
 import { useRef, useState, type ChangeEvent, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Download, Moon, Sparkles, Sun, Trash2, Upload } from 'lucide-react'
+import { Download, LogOut, Moon, Sun, Trash2, Upload, UserRound } from 'lucide-react'
 import { DAILY_MAX, DAILY_MIN, type AppData } from '../types'
-import { useData } from '../store/DataContext'
 import { useTheme } from '../store/ThemeContext'
-import { downloadJson } from '../lib/storage'
-import { parseAppData } from '../lib/validate'
-import { todayKey } from '../lib/date'
+import { useAuth, useUser } from '../auth/AuthProvider'
+import { readBackupFile } from '../lib/storage'
 import { canSpeak, speak } from '../lib/speech'
 import { ConfirmDialog } from '../components/Modal'
+import { toast } from '../components/Toast'
+import { Skeleton } from '../components/Skeleton'
 import { Button, Card, Chips, PageHeader, cx } from '../components/ui'
+import { useAppData } from '../hooks/data/useAppData'
+import { useUpdateSettings } from '../hooks/data/useSettings'
+import { useClearKnown } from '../hooks/data/useTodayData'
+import { useDeleteAllData, useExportData, useImportData } from '../hooks/data/useBackup'
+import { errorMessage } from '../services/errors'
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-
-type Notice = { kind: 'ok' | 'error'; text: string } | null
 
 function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
@@ -45,50 +48,61 @@ function Row({ title, text, children }: { title: string; text: string; children:
 }
 
 export function Settings() {
-  const { data, hasSamples, clearSamples, replaceAll, resetAll, updateSettings, clearKnown } = useData()
+  const data = useAppData()
+  const user = useUser()
+  const { signOut } = useAuth()
   const { theme, toggle } = useTheme()
+  const { update: updateSettings } = useUpdateSettings()
+  const { mutate: clearKnown } = useClearKnown()
+  const exportData = useExportData()
+  const importData = useImportData()
+  const deleteAll = useDeleteAllData()
   const fileRef = useRef<HTMLInputElement>(null)
-  const [notice, setNotice] = useState<Notice>(null)
   const [pendingImport, setPendingImport] = useState<AppData | null>(null)
   const [confirmReset, setConfirmReset] = useState(false)
-
-  const exportData = () => {
-    downloadJson(data, `learn-log-${todayKey()}.json`)
-    setNotice({ kind: 'ok', text: 'Backup file downloaded.' })
-  }
+  const [signingOut, setSigningOut] = useState(false)
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     e.target.value = ''
     if (!file) return
     try {
-      const parsed = parseAppData(JSON.parse(await file.text()))
-      if (!parsed) throw new Error('bad shape')
-      setPendingImport(parsed)
-    } catch {
-      setNotice({ kind: 'error', text: 'This file is not a valid Learn Log backup.' })
+      setPendingImport(await readBackupFile(file))
+    } catch (err) {
+      toast.error('Could not read the file', errorMessage(err))
     }
   }
 
+  const onSignOut = async () => {
+    setSigningOut(true)
+    try {
+      await signOut()
+    } catch (err) {
+      toast.error('Could not sign out', errorMessage(err))
+      setSigningOut(false)
+    }
+  }
+
+  const count = (n: number) => (data.isLoading ? '…' : String(n))
+
   return (
     <div>
-      <PageHeader title="Settings" subtitle="Theme, backups and data." />
-
-      {notice && (
-        <div
-          className={cx(
-            'mb-4 flex animate-fade-up items-center gap-2 rounded-xl px-4 py-3 text-sm ring-1',
-            notice.kind === 'ok' ? 'bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300' : 'bg-rose-500/10 text-rose-700 ring-rose-500/20 dark:text-rose-300',
-          )}
-        >
-          {notice.kind === 'ok' ? <CheckCircle2 className="size-4" /> : <AlertTriangle className="size-4" />}
-          {notice.text}
-        </div>
-      )}
+      <PageHeader title="Settings" subtitle="Account, preferences and backups." />
 
       <div className="space-y-4">
         <Card className="divide-y divide-line">
-          <Row title="Appearance" text={theme === 'dark' ? 'Dark mode is on.' : 'Light mode is on.'}>
+          <Row title="Account" text={`Signed in as ${user.email ?? 'unknown'}. Your data is saved in the cloud and syncs across your devices.`}>
+            <div className="hidden size-9 place-items-center rounded-full bg-surface-2 text-muted ring-1 ring-line sm:grid">
+              <UserRound className="size-4" />
+            </div>
+            <Button icon={<LogOut className="size-4" />} onClick={onSignOut} disabled={signingOut}>
+              {signingOut ? 'Signing out…' : 'Sign out'}
+            </Button>
+          </Row>
+        </Card>
+
+        <Card className="divide-y divide-line">
+          <Row title="Appearance" text={theme === 'dark' ? 'Dark mode is on (this device).' : 'Light mode is on (this device).'}>
             <Button onClick={toggle} icon={theme === 'dark' ? <Sun className="size-4" /> : <Moon className="size-4" />}>
               {theme === 'dark' ? 'Use light mode' : 'Use dark mode'}
             </Button>
@@ -104,21 +118,29 @@ export function Settings() {
             <Button size="sm" variant="ghost" disabled={!canSpeak()} onClick={() => speak('Hello! This is how words will sound.')}>
               Test voice
             </Button>
-            <Switch
-              checked={data.settings.autoSpeak}
-              onChange={(autoSpeak) => updateSettings({ autoSpeak })}
-              label="Play pronunciation automatically in review"
-            />
+            {data.isLoading ? (
+              <Skeleton className="h-7 w-12 rounded-full" />
+            ) : (
+              <Switch
+                checked={data.settings.autoSpeak}
+                onChange={(autoSpeak) => updateSettings({ autoSpeak })}
+                label="Play pronunciation automatically in review"
+              />
+            )}
           </Row>
         </Card>
 
         <Card className="divide-y divide-line">
           <Row title="Today's words" text="How many new words to show each day. A new number applies to today's list at once.">
-            <Chips<string>
-              options={Array.from({ length: DAILY_MAX - DAILY_MIN + 1 }, (_, i) => String(DAILY_MIN + i)).map((n) => ({ value: n, label: n }))}
-              value={String(data.settings.dailyCount)}
-              onChange={(n) => updateSettings({ dailyCount: Number(n) })}
-            />
+            {data.isLoading ? (
+              <Skeleton className="h-9 w-72 rounded-xl" />
+            ) : (
+              <Chips<string>
+                options={Array.from({ length: DAILY_MAX - DAILY_MIN + 1 }, (_, i) => String(DAILY_MIN + i)).map((n) => ({ value: n, label: n }))}
+                value={String(data.settings.dailyCount)}
+                onChange={(n) => updateSettings({ dailyCount: Number(n) })}
+              />
+            )}
           </Row>
           <Row
             title="Words you know"
@@ -130,10 +152,7 @@ export function Settings() {
           >
             <Button
               disabled={data.knownWords.length === 0}
-              onClick={() => {
-                clearKnown()
-                setNotice({ kind: 'ok', text: 'Known words reset. They can be picked again.' })
-              }}
+              onClick={() => clearKnown(undefined, { onSuccess: () => toast.success('Known words reset', 'They can be picked again.') })}
             >
               Reset
             </Button>
@@ -142,38 +161,25 @@ export function Settings() {
 
         <Card className="divide-y divide-line">
           <Row
-            title="Back up your data"
-            text={`Your data lives only in this browser. Download a JSON file now and then. (${plural(data.logs.length, 'log')}, ${plural(data.challenges.length, 'challenge')}, ${plural(data.words.length, 'word')})`}
+            title="Download a backup"
+            text={`Your data is safe in the cloud. A JSON file is an extra copy you control. (${count(data.logs.length)} logs, ${count(data.challenges.length)} challenges, ${count(data.words.length)} words)`}
           >
-            <Button variant="primary" icon={<Download className="size-4" />} onClick={exportData}>
-              Export
+            <Button variant="primary" icon={<Download className="size-4" />} onClick={() => exportData.mutate()} disabled={exportData.isPending}>
+              {exportData.isPending ? 'Exporting…' : 'Export'}
             </Button>
           </Row>
-          <Row title="Restore from a backup" text="Load a JSON file you exported before. This replaces the current data.">
-            <Button icon={<Upload className="size-4" />} onClick={() => fileRef.current?.click()}>
-              Import
+          <Row title="Restore from a backup" text="Load a JSON file you exported before. This replaces your current data.">
+            <Button icon={<Upload className="size-4" />} onClick={() => fileRef.current?.click()} disabled={importData.isPending}>
+              {importData.isPending ? 'Importing…' : 'Import'}
             </Button>
             <input ref={fileRef} type="file" accept="application/json,.json" className="hidden" onChange={onFile} />
           </Row>
         </Card>
 
         <Card className="divide-y divide-line">
-          {hasSamples && (
-            <Row title="Example data" text="The app started with some example entries. Remove them when you are ready.">
-              <Button
-                icon={<Sparkles className="size-4" />}
-                onClick={() => {
-                  clearSamples()
-                  setNotice({ kind: 'ok', text: 'Example data removed.' })
-                }}
-              >
-                Clear examples
-              </Button>
-            </Row>
-          )}
-          <Row title="Delete all data" text="Remove every log, challenge and word from this browser.">
-            <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setConfirmReset(true)}>
-              Delete all
+          <Row title="Delete all data" text="Remove every log, challenge, word and known word from your account.">
+            <Button variant="danger" icon={<Trash2 className="size-4" />} onClick={() => setConfirmReset(true)} disabled={deleteAll.isPending}>
+              {deleteAll.isPending ? 'Deleting…' : 'Delete all'}
             </Button>
           </Row>
         </Card>
@@ -188,27 +194,30 @@ export function Settings() {
           pendingImport && (
             <>
               The file has <b className="text-ink">{pendingImport.logs.length}</b> logs, <b className="text-ink">{pendingImport.challenges.length}</b> challenges and{' '}
-              <b className="text-ink">{pendingImport.words.length}</b> words. Your current data will be replaced. Tip: export first if you are not sure.
+              <b className="text-ink">{pendingImport.words.length}</b> words. Your current data will be replaced. If anything goes wrong, nothing is changed. Tip:
+              export first if you are not sure.
             </>
           )
         }
         onClose={() => setPendingImport(null)}
         onConfirm={() => {
           if (!pendingImport) return
-          replaceAll(pendingImport)
-          setNotice({ kind: 'ok', text: 'Backup imported.' })
+          importData.mutate(
+            { data: pendingImport, replace: true },
+            {
+              onSuccess: ({ counts }) =>
+                toast.success('Backup imported', `${plural(counts.words, 'word')}, ${plural(counts.logs, 'log')}, ${plural(counts.challenges, 'challenge')}.`),
+            },
+          )
         }}
       />
       <ConfirmDialog
         open={confirmReset}
         title="Delete all data?"
         confirmLabel="Delete everything"
-        message="All logs, challenges and words will be removed from this browser. Export a backup first if you want to keep them."
+        message="All logs, challenges, words and known words will be removed from your account, on every device. This cannot be undone. Export a backup first if you want to keep them."
         onClose={() => setConfirmReset(false)}
-        onConfirm={() => {
-          resetAll()
-          setNotice({ kind: 'ok', text: 'All data deleted.' })
-        }}
+        onConfirm={() => deleteAll.mutate()}
       />
     </div>
   )

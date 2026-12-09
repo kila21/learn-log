@@ -8,7 +8,9 @@ import {
   type LogEntry,
   type Platform,
 } from '../types'
-import { useData } from '../store/DataContext'
+import { useLogEntries, useDeleteLogEntry } from '../hooks/data/useLogs'
+import { useChallenges, useDeleteChallenge } from '../hooks/data/useChallenges'
+import { ErrorState, ListSkeleton } from '../components/Skeleton'
 import { LogForm } from '../features/LogForm'
 import { ChallengeForm } from '../features/ChallengeForm'
 import { ConfirmDialog } from '../components/Modal'
@@ -26,7 +28,13 @@ const STATUS_TONE: Record<ChallengeStatus, Tone> = { solved: 'emerald', stuck: '
 type Pending = { kind: 'log'; item: LogEntry } | { kind: 'challenge'; item: Challenge }
 
 export function Progress() {
-  const { data, deleteLog, deleteChallenge } = useData()
+  const logsQ = useLogEntries()
+  const challengesQ = useChallenges()
+  const { mutate: deleteLog } = useDeleteLogEntry()
+  const { mutate: deleteChallenge } = useDeleteChallenge()
+  const data = useMemo(() => ({ logs: logsQ.data ?? [], challenges: challengesQ.data ?? [] }), [logsQ.data, challengesQ.data])
+  const loadError = [logsQ, challengesQ].find((q) => q.isError && q.data === undefined)?.error ?? null
+  const isLoading = !loadError && (logsQ.isPending || challengesQ.isPending)
   const [query, setQuery] = useState('')
   const [show, setShow] = useState<Show>('all')
   const [platform, setPlatform] = useState<PlatformFilter>('all')
@@ -90,7 +98,17 @@ export function Progress() {
         }
       />
 
-      {isEmpty ? (
+      {loadError ? (
+        <ErrorState
+          error={loadError}
+          onRetry={() => {
+            void logsQ.refetch()
+            void challengesQ.refetch()
+          }}
+        />
+      ) : isLoading ? (
+        <ListSkeleton />
+      ) : isEmpty ? (
         <EmptyState
           icon={NotebookPen}
           title="No progress yet"
@@ -229,7 +247,6 @@ function LogCard({ log, onEdit, onDelete }: { log: LogEntry; onEdit: () => void;
                   <Clock className="size-3.5" /> {log.minutes} min
                 </span>
               )}
-              {log.sample && <Badge>example</Badge>}
             </div>
             <Actions onEdit={onEdit} onDelete={onDelete} />
           </div>
@@ -281,7 +298,6 @@ function ChallengeCard({ challenge: c, onEdit, onDelete }: { challenge: Challeng
             <Badge tone={PLATFORM_TONE[c.platform]}>{PLATFORM_LABEL[c.platform]}</Badge>
             {c.difficulty && <Badge>{c.difficulty}</Badge>}
             <Badge tone={STATUS_TONE[c.status]}>{CHALLENGE_STATUS_LABEL[c.status]}</Badge>
-            {c.sample && <Badge>example</Badge>}
           </div>
         </div>
       </div>

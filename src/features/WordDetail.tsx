@@ -6,7 +6,7 @@ import { formatDay, formatShort, todayKey } from '../lib/date'
 import { setStatusManually } from '../lib/srs'
 import { SpeakButton } from '../components/SpeakButton'
 import { Highlight, STATUS_TONE, cambridgeUrl } from './wordUtils'
-import { useData } from '../store/DataContext'
+import { useSaveWord } from '../hooks/data/useWords'
 
 const STATUSES = Object.keys(WORD_STATUS_LABEL) as WordStatus[]
 
@@ -23,7 +23,7 @@ interface Props {
 }
 
 export function WordDetail({ word, onClose, onEdit, onDelete }: Props) {
-  const { saveWord } = useData()
+  const { mutate: saveWord } = useSaveWord()
   const { recognize, recall } = word.review
   const right = recognize.correct + (recall?.correct ?? 0)
   const total = right + recognize.wrong + (recall?.wrong ?? 0)

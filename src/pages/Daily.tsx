@@ -1,15 +1,17 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { PartyPopper, Settings2 } from 'lucide-react'
-import { useData } from '../store/DataContext'
+import { useMarkKnown, useUnmarkKnown } from '../hooks/data/useTodayData'
+import { ErrorState, GridSkeleton } from '../components/Skeleton'
 import { useTodayWords } from '../features/daily/useTodayWords'
 import { DailyWordCard } from '../features/daily/DailyWordCard'
 import { WordForm, type WordDraft } from '../features/WordForm'
 import { Button, Card, PageHeader } from '../components/ui'
 
 export function Daily() {
-  const { markKnown, unmarkKnown } = useData()
-  const { items, done, total } = useTodayWords()
+  const { mutate: markKnown } = useMarkKnown()
+  const { mutate: unmarkKnown } = useUnmarkKnown()
+  const { items, done, total, isLoading, error, refetch } = useTodayWords()
   const navigate = useNavigate()
   const [draft, setDraft] = useState<WordDraft | null>(null)
   const allDone = total > 0 && done === total
@@ -18,7 +20,7 @@ export function Daily() {
     <div>
       <PageHeader
         title="Today's words"
-        subtitle={`${total} new words for today (about B1–B2). The same words stay all day.`}
+        subtitle={`${total || 'A few'} new words for today (about B1–B2). The same words stay all day.`}
         actions={
           <Button variant="ghost" icon={<Settings2 className="size-4" />} onClick={() => navigate('/settings')}>
             Words per day
@@ -57,7 +59,11 @@ export function Daily() {
         </div>
       )}
 
-      {total === 0 ? (
+      {error ? (
+        <ErrorState error={error} onRetry={refetch} />
+      ) : isLoading ? (
+        <GridSkeleton className="md:grid-cols-2 xl:grid-cols-2" cards={4} />
+      ) : total === 0 ? (
         <Card className="p-8 text-center text-sm text-muted">You have seen every word in the list. Amazing!</Card>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">

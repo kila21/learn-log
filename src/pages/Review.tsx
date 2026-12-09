@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { Brain, CalendarCheck, Check, Dumbbell, ExternalLink, PartyPopper, Play, Quote, RotateCcw, Undo2, X } from 'lucide-react'
 import type { Direction, Word } from '../types'
-import { useData } from '../store/DataContext'
+import { useSaveWord, useWords } from '../hooks/data/useWords'
+import { useSettings } from '../hooks/data/useSettings'
+import { ErrorState, Skeleton } from '../components/Skeleton'
 import { answerCard, buildPractice, cardKey, dueCards, nextReviewDate, spreadPairs, type CardRef } from '../lib/srs'
 import { formatDay, todayKey } from '../lib/date'
 import { pronounce } from '../lib/speech'
@@ -33,8 +35,13 @@ function newSession(cards: CardRef[]): Session {
   return { queue, pos: 0, flipped: false, results: {}, total: queue.length }
 }
 
+const NO_WORDS: Word[] = []
+
 export function Review() {
-  const { data, updateWordSilently } = useData()
+  const wordsQ = useWords()
+  const settings = useSettings()
+  const { mutate: updateWordSilently } = useSaveWord()
+  const data = { words: wordsQ.data ?? NO_WORDS, settings }
   const navigate = useNavigate()
   const [scope, setScope] = useState<Scope>('all')
   const [dirOpt, setDirOpt] = useState<DirOpt>('both')
@@ -107,6 +114,27 @@ export function Review() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [session, finished, flip, answer, current, englishVisible])
+
+  /* ---------- Loading / error ---------- */
+  if (wordsQ.isError && !wordsQ.data) {
+    return (
+      <div>
+        <PageHeader title="Review" subtitle="Practice your words with flashcards." />
+        <ErrorState error={wordsQ.error} onRetry={() => void wordsQ.refetch()} />
+      </div>
+    )
+  }
+  if (wordsQ.isPending) {
+    return (
+      <div>
+        <PageHeader title="Review" subtitle="Practice your words with flashcards." />
+        <div className="space-y-4" role="status" aria-label="Loading">
+          <Skeleton className="h-40 rounded-2xl" />
+          <Skeleton className="h-56 rounded-2xl" />
+        </div>
+      </div>
+    )
+  }
 
   /* ---------- No words ---------- */
   if (data.words.length === 0) {

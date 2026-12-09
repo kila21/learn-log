@@ -3,7 +3,7 @@ import { BookOpenCheck, Brain, Languages, LayoutDashboard, Moon, Settings, Spark
 import { useTodayWords } from '../features/daily/useTodayWords'
 import { dueWordCount } from '../lib/srs'
 import { useTheme } from '../store/ThemeContext'
-import { useData } from '../store/DataContext'
+import { useWords } from '../hooks/data/useWords'
 import { cx } from './ui'
 
 interface NavItem {
@@ -56,8 +56,8 @@ export function ThemeToggle({ className }: { className?: string }) {
 }
 
 export function Sidebar() {
-  const { data } = useData()
-  const reviewCount = dueWordCount(data.words)
+  const { data: words = [] } = useWords()
+  const reviewCount = dueWordCount(words)
   const today = useTodayWords()
   const badges: Record<string, number> = { '/review': reviewCount, '/daily': today.total - today.done }
 

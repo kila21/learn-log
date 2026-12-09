@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { CHALLENGE_STATUS_LABEL, PLATFORM_LABEL, type Challenge, type ChallengeStatus, type Platform } from '../types'
 import { Modal } from '../components/Modal'
 import { Button, Chips, Field, Input, Select } from '../components/ui'
-import { useData } from '../store/DataContext'
+import { useSaveChallenge } from '../hooks/data/useChallenges'
 import { todayKey } from '../lib/date'
 import { uid } from '../lib/id'
 
@@ -18,7 +18,7 @@ const PLATFORMS = Object.keys(PLATFORM_LABEL) as Platform[]
 const STATUSES = Object.keys(CHALLENGE_STATUS_LABEL) as ChallengeStatus[]
 
 export function ChallengeForm({ initial, onClose }: { initial?: Challenge; onClose: () => void }) {
-  const { saveChallenge } = useData()
+  const { mutate: saveChallenge } = useSaveChallenge()
   const [date, setDate] = useState(initial?.date ?? todayKey())
   const [name, setName] = useState(initial?.name ?? '')
   const [platform, setPlatform] = useState<Platform>(initial?.platform ?? 'codewars')

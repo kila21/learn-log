@@ -1,29 +1,23 @@
 import type { AppData } from '../types'
 import { parseAppData } from './validate'
 
-export const DATA_KEY = 'learnlog:v1'
+/** Where the app kept all data before the move to Supabase. Only read for the one-time import. */
+export const LEGACY_DATA_KEY = 'learnlog:v1'
 export const THEME_KEY = 'learnlog:theme'
 
-/** Returns saved data, or null on first run / broken data. */
-export function loadData(): AppData | null {
+/** The old localStorage data, or null if there is none (or it is broken). */
+export function loadLegacyData(): AppData | null {
   try {
-    const raw = localStorage.getItem(DATA_KEY)
+    const raw = localStorage.getItem(LEGACY_DATA_KEY)
     if (!raw) return null
-    const parsed: unknown = JSON.parse(raw)
-    return parseAppData(parsed)
+    return parseAppData(JSON.parse(raw) as unknown)
   } catch {
     return null
   }
 }
 
-export function saveData(data: AppData): void {
-  try {
-    const json = JSON.stringify(data)
-    // Skip identical writes, so two open tabs do not ping-pong updates.
-    if (localStorage.getItem(DATA_KEY) !== json) localStorage.setItem(DATA_KEY, json)
-  } catch (err) {
-    console.error('Could not save data', err)
-  }
+export function clearLegacyData(): void {
+  localStorage.removeItem(LEGACY_DATA_KEY)
 }
 
 export function downloadJson(data: AppData, filename: string): void {
@@ -36,4 +30,17 @@ export function downloadJson(data: AppData, filename: string): void {
   a.click()
   a.remove()
   URL.revokeObjectURL(url)
+}
+
+/** Reads a backup file chosen by the user. Throws a friendly error if it is not a Learn Log backup. */
+export async function readBackupFile(file: File): Promise<AppData> {
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(await file.text())
+  } catch {
+    throw new Error('This file is not valid JSON.')
+  }
+  const data = parseAppData(parsed)
+  if (!data) throw new Error('This file is not a Learn Log backup.')
+  return data
 }

@@ -2,7 +2,9 @@ import type { AppData } from '../types'
 import { shiftKey, todayKey } from './date'
 
 /** Number of study actions on each day (chapters + challenges + words added). */
-export function activityByDay(data: AppData): Map<string, number> {
+export type StudyData = Pick<AppData, 'logs' | 'challenges' | 'words'>
+
+export function activityByDay(data: StudyData): Map<string, number> {
   const map = new Map<string, number>()
   const add = (key: string, n: number) => map.set(key, (map.get(key) ?? 0) + n)
   for (const log of data.logs) add(log.date, Math.max(1, log.chapters.length))
@@ -50,7 +52,7 @@ export interface Totals {
   learned: number
 }
 
-export function computeTotals(data: AppData): Totals {
+export function computeTotals(data: StudyData): Totals {
   return {
     chapters: data.logs.reduce((s, l) => s + l.chapters.length, 0),
     minutes: data.logs.reduce((s, l) => s + l.minutes, 0),
